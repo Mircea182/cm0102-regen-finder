@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CM01/02 Regen Finder</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d2320; --muted: #5d6762; --line: #dcdad2;
+    --accent: #1f6f4a; --accent-ink: #ffffff; --warn: #8a5a00; --warn-bg: #fff4d6;
+    --certain: #1f6f4a; --high: #2f7f8f; --medium: #a8741a; --low: #8b8f8d; --none: #b8b8b8;
+    --row: #fbfaf7; --code: #efede6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151816; --panel: #1e2321; --ink: #e8ece9; --muted: #9aa5a0; --line: #343b38;
+      --accent: #4fb98a; --accent-ink: #0c1a13; --warn: #f0c36a; --warn-bg: #3a2f14;
+      --certain: #4fb98a; --high: #5bb4c6; --medium: #d9a441; --low: #8f9995; --none: #5c6561;
+      --row: #232927; --code: #272d2a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 22px; max-width: 70ch; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .drop { border: 1.5px dashed var(--line); border-radius: 8px; padding: 14px; background: var(--row); min-height: 128px; display: flex; flex-direction: column; gap: 8px; }
+  .drop.over { border-color: var(--accent); }
+  .drop h3 { margin: 0; font-size: 14px; }
+  .drop p { margin: 0; color: var(--muted); font-size: 13px; }
+  .drop .file { font-size: 13px; color: var(--ink); word-break: break-all; }
+  .drop .file.ok::before { content: "\2713  "; color: var(--accent); font-weight: 700; }
+  .tag { display: inline-block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+  button, .btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+  button:hover, .btn:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; padding: 9px 20px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  #status { margin-top: 12px; color: var(--muted); font-size: 14px; min-height: 22px; }
+  #status.err { color: #b3261e; font-weight: 600; }
+  .note { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; }
+  .summary { display: flex; gap: 22px; flex-wrap: wrap; margin-bottom: 14px; }
+  .stat b { display: block; font-size: 22px; line-height: 1.1; }
+  .stat span { color: var(--muted); font-size: 12.5px; }
+  .tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  input[type=search] { font: inherit; padding: 8px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); min-width: 260px; flex: 1 1 260px; }
+  .chip { cursor: pointer; user-select: none; border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; font-size: 13px; background: var(--panel); }
+  .chip[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.item:nth-child(4n+1) td, tr.item:nth-child(4n+2) td { background: var(--row); }
+  .nm { font-weight: 600; }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  .arrow { color: var(--muted); font-size: 20px; text-align: center; padding-top: 12px; }
+  .conf { display: inline-block; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 1px 8px; border-radius: 999px; color: #fff; }
+  .conf.certain { background: var(--certain); } .conf.high { background: var(--high); } .conf.medium { background: var(--medium); }
+  .conf.low { background: var(--low); } .conf.none { background: var(--none); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .cand { font-size: 13px; padding: 2px 0; }
+  .chain { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .empty { padding: 28px; text-align: center; color: var(--muted); }
+  .how { color: var(--muted); font-size: 14px; }
+  .how code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .how li { margin-bottom: 6px; }
+  footer { color: var(--muted); font-size: 12.5px; margin-top: 22px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CM01/02 Regen Finder</h1>
+  <p class="sub">Find out which original player a regen replaced. Everything runs in your browser; your files are read locally and nothing is uploaded.</p>
+
+  <div class="panel">
+    <div class="grid">
+      <div class="drop" id="dropSave">
+        <h3>1. Your current save <span class="tag">required</span></h3>
+        <p>The <code>.sav</code> file that contains the regen you are looking at.</p>
+        <div class="file" id="fileSave">Nothing chosen</div>
+        <div class="row"><button id="btnSave" type="button">Choose .sav</button></div>
+        <input id="inSave" type="file" accept=".sav" hidden>
+      </div>
+      <div class="drop" id="dropDb">
+        <h3>2. Original database <span class="tag">recommended</span></h3>
+        <p>The game's <code>Data</code> folder (or just <code>staff.dat</code>, <code>index.dat</code>, the three <code>*_names.dat</code> and <code>nation.dat</code>). Works for a save with no earlier copy.</p>
+        <div class="file" id="fileDb">Nothing chosen</div>
+        <div class="row"><button id="btnDbDir" type="button">Choose Data folder</button><button id="btnDbFiles" type="button">Choose files</button></div>
+        <input id="inDbDir" type="file" webkitdirectory multiple hidden>
+        <input id="inDbFiles" type="file" multiple hidden>
+      </div>
+      <div class="drop" id="dropOld">
+        <h3>3. Earlier saves <span class="tag">exact</span></h3>
+        <p>Any earlier <code>.sav</code> of the <em>same</em> game, or snapshots made by this tool. Gives certain answers.</p>
+        <div class="file" id="fileOld">Nothing chosen</div>
+        <div class="row"><button id="btnOld" type="button">Choose saves / snapshots</button></div>
+        <input id="inOld" type="file" multiple hidden>
+      </div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button class="primary" id="btnGo" type="button" disabled>Find regens</button>
+      <button id="btnSnap" type="button" disabled title="A small file you can keep instead of the 50 MB save; load it later under step 3.">Save snapshot of current save</button>
+    </div>
+    <div id="status" role="status"></div>
+  </div>
+
+  <div id="out" hidden>
+    <div class="panel">
+      <div class="summary" id="summary"></div>
+      <div class="tools">
+        <input type="search" id="q" placeholder="Search a regen or an original player, e.g. Zidane or Brady" aria-label="Search">
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-f="certain">Certain</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-f="high">High</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-f="medium">Medium</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-f="low">Low</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="false" data-f="none">Unexplained</span>
+        <button id="btnCsv" type="button">Export CSV</button>
+      </div>
+      <div class="tools">
+        <span class="meta">Apply to</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-t="regen">Regen</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="false" data-t="original">Original</span>
+        <span class="meta" style="margin-left:14px">CA</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-b="ca0">0&ndash;50</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-b="ca1">51&ndash;100</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-b="ca2">101&ndash;150</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-b="ca3">151+</span>
+        <span class="meta" style="margin-left:14px">PA</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-b="pa0">0&ndash;50</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-b="pa1">51&ndash;100</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-b="pa2">101&ndash;150</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" data-b="pa3">151+</span>
+      </div>
+      <div id="tableHost"></div>
+    </div>
+  </div>
+
+  <div class="panel how">
+    <h2>How it works</h2>
+    <ul>
+      <li>When a player retires, CM01/02 does not create a new person. It <b>re-uses the same record</b> (same ID), gives it a new name from the nation's name pool, a new date of birth and a lower ability, and clears the club. Nationality and the hidden <b>potential ability (PA)</b> are kept.</li>
+      <li><b>Earlier saves (certain):</b> compare the same ID in an older save. If the name and date of birth changed, the older name is the original.</li>
+      <li><b>Original database (candidates):</b> the game keeps people in database order, so a regen sits between the same neighbours as its original. The tool lists database players in that gap with the same nation and PA, and ranks them (positions as a tie-break).</li>
+      <li>Confidence: <b>certain</b> = same slot in an older save with the same nation and PA; <b>high</b> = a single database candidate with identical nation, PA and similar positions; <b>medium</b> = identical PA but several or dissimilar candidates; <b>low</b> = the database stores PA as a random range for that player, so PA cannot be compared.</li>
+      <li>If you use Tapani's regen code (<code>AddTapaniRegenCode = true</code>) the new player may be attached to a different retired person, so the slot rule can fail. Database candidates (PA and nation) still work.</li>
+    </ul>
+    <p>Tip: keep a snapshot (button above) at the start of a game and after each season. They are small and make every later answer certain.</p>
+  </div>
+  <footer>Unofficial fan tool. Not affiliated with Sports Interactive or Eidos.</footer>
+</div>
+
+<script>
+/* CM01/02 Regen Finder - engine (no DOM, works in browser and Node) */
+'use strict';
+const RF = (function () {
+  const POS_LABELS = ['GK', 'SW', 'DF', 'DM', 'MF', 'AM', 'ST', 'WB'];
+  const SIDE_LABELS = ['R', 'L', 'C', 'FR'];
+  let dec1252;
+  try { dec1252 = new TextDecoder('windows-1252'); } catch (e) { dec1252 = null; }
+  function str(u8, a, b) {
+    let e = a;
+    while (e < b && u8[e] !== 0) e++;
+    const sl = u8.subarray(a, e);
+    if (dec1252) return dec1252.decode(sl);
+    let s = ''; for (let i = 0; i < sl.length; i++) s += String.fromCharCode(sl[i]);
+    return s;
+  }
+  const dv = (u8) => new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+
+  /* ---------- save-game container ---------- */
+  function rleDecode(src, start, size) {
+    const out = new Uint8Array(size);
+    let o = 0, i = start;
+    const n = src.length;
+    while (o < size && i < n) {
+      const b = src[i];
+      if (b === 0x80) { out[o++] = 0x80; i += 1; }
+      else if (b > 0x80) {
+        let c = b & 0x7f; const v = src[i + 1]; i += 2;
+        if (o + c > size) c = size - o;
+        out.fill(v, o, o + c); o += c;
+      } else { out[o++] = b; i += 1; }
+    }
+    if (o !== size) throw new Error('Save section ended early (decoded ' + o + ' of ' + size + ' bytes)');
+    return out;
+  }
+  function readSaveDirectory(u8) {
+    const d = dv(u8);
+    const entries = [];
+    for (let k = 0; k < 2000; k++) {
+      const b = k * 268;
+      if (b + 268 > u8.length) break;
+      const name = str(u8, b + 20, b + 268);
+      if (!name) { if (k > 0) break; else continue; }
+      entries.push({ name, offset: d.getInt32(b + 12, true), size: d.getInt32(b + 16, true) });
+    }
+    if (entries.length < 5 || entries[0].name !== 'continent.dat')
+      throw new Error('This does not look like a CM01/02 save game (directory not recognised).');
+    return entries;
+  }
+  function getSection(u8, entries, name) {
+    const k = entries.findIndex((e) => e.name.toLowerCase() === name.toLowerCase());
+    if (k < 0) throw new Error('Section ' + name + ' not found in save');
+    const e = entries[k];
+    const next = k + 1 < entries.length ? entries[k + 1].offset : u8.length;
+    if (next - e.offset === e.size) return u8.subarray(e.offset, e.offset + e.size); // stored uncompressed
+    return rleDecode(u8, e.offset, e.size);
+  }
+
+  /* ---------- small tables ---------- */
+  function readNames(u8) {
+    const n = Math.floor(u8.length / 60), out = new Array(n);
+    for (let i = 0; i < n; i++) out[i] = str(u8, i * 60, i * 60 + 51);
+    return out;
+  }
+  function readFixedNames(u8, rs, off, len) {
+    const n = Math.floor(u8.length / rs), out = new Array(n);
+    for (let i = 0; i < n; i++) out[i] = str(u8, i * rs + off, i * rs + off + len);
+    return out;
+  }
+
+  /* ---------- people tables ---------- */
+  const PERSON = { save: { size: 110, player: 97, club: 57 }, db: { size: 157, player: 145, club: -1 } };
+  const PLAYER_SIZE = 70;
+
+  function buildState(label, kind, personsU8, nPersons, playersU8, nPlayers, tables, time) {
+    const rs = PERSON[kind].size, pp = PERSON[kind].player, cp = PERSON[kind].club;
+    const pd = dv(personsU8);
+    const st = {
+      label, kind, time: time || 0, n: nPersons,
+      fn: new Int32Array(nPersons), sn: new Int32Array(nPersons), cn: new Int32Array(nPersons),
+      dday: new Uint16Array(nPersons), dyear: new Uint16Array(nPersons),
+      nat: new Int32Array(nPersons), club: new Int32Array(nPersons).fill(-1), pidx: new Int32Array(nPersons).fill(-1),
+      ca: new Int16Array(nPersons), pa: new Int16Array(nPersons), pos: new Uint8Array(nPersons * 12),
+      tables,
+    };
+    const ld = dv(playersU8);
+    for (let i = 0; i < nPersons; i++) {
+      const b = i * rs;
+      st.fn[i] = pd.getInt32(b + 4, true); st.sn[i] = pd.getInt32(b + 8, true); st.cn[i] = pd.getInt32(b + 12, true);
+      st.dday[i] = pd.getUint16(b + 16, true); st.dyear[i] = pd.getUint16(b + 18, true);
+      st.nat[i] = pd.getInt32(b + 26, true);
+      if (cp >= 0) st.club[i] = pd.getInt32(b + cp, true);
+      const p = pd.getInt32(b + pp, true);
+      if (p >= 0 && p < nPlayers) {
+        st.pidx[i] = p;
+        const q = p * PLAYER_SIZE;
+        st.ca[i] = ld.getInt16(q + 5, true); st.pa[i] = ld.getInt16(q + 7, true);
+        for (let k = 0; k < 12; k++) st.pos[i * 12 + k] = playersU8[q + 15 + k];
+      }
+    }
+    return st;
+  }
+  function nameOf(st, i, which) {
+    const t = st.tables;
+    const f = st.fn[i] >= 0 && st.fn[i] < t.first.length ? t.first[st.fn[i]] : '';
+    const s = st.sn[i] >= 0 && st.sn[i] < t.second.length ? t.second[st.sn[i]] : '';
+    const c = st.cn[i] >= 0 && st.cn[i] < t.common.length ? t.common[st.cn[i]] : '';
+    if (which === 'full') return (f + ' ' + s).trim();
+    if (which === 'common') return c;
+    return { f, s, c };
+  }
+  function display(st, i) {
+    const { f, s, c } = nameOf(st, i);
+    const full = (f + ' ' + s).trim();
+    return c && c !== full ? c + ' (' + full + ')' : full;
+  }
+  function natName(st, i) { const t = st.tables.nation; const v = st.nat[i]; return v >= 0 && t && v < t.length ? t[v] : (v < 0 ? '-' : '#' + v); }
+  function clubName(st, i) { const t = st.tables.club; const v = st.club[i]; return v >= 0 && t && v < t.length ? t[v] : ''; }
+  function hasPlayer(st, i) { return st.pidx[i] >= 0; }
+  function posText(st, i) {
+    if (!hasPlayer(st, i)) return '';
+    const p = st.pos.subarray(i * 12, i * 12 + 12);
+    let main = [], mx = 0;
+    for (let k = 0; k < 8; k++) if (p[k] > mx) mx = p[k];
+    for (let k = 0; k < 8; k++) if (p[k] >= Math.max(15, mx - 2) && p[k] >= 10) main.push(POS_LABELS[k]);
+    const sides = [];
+    for (let k = 8; k < 12; k++) if (p[k] >= 15) sides.push(SIDE_LABELS[k - 8]);
+    if (!main.length) return '';
+    return main.join('/') + (sides.length ? ' (' + sides.join('') + ')' : '');
+  }
+  function identKey(st, i) { const n = nameOf(st, i); return n.f + '|' + n.s + '|' + n.c; }
+  function sameIdentity(a, i, b, j) {
+    const x = nameOf(a, i), y = nameOf(b, j);
+    return x.f === y.f && x.s === y.s;
+  }
+  function posEqual(a, i, b, j) {
+    if (!hasPlayer(a, i) || !hasPlayer(b, j)) return false;
+    for (let k = 0; k < 12; k++) if (a.pos[i * 12 + k] !== b.pos[j * 12 + k]) return false;
+    return true;
+  }
+  function posSimilarity(a, i, b, j) {
+    if (!hasPlayer(a, i) || !hasPlayer(b, j)) return 0;
+    let same = 0;
+    for (let k = 0; k < 12; k++) if (a.pos[i * 12 + k] === b.pos[j * 12 + k]) same++;
+    return same / 12;
+  }
+
+  /* ---------- loaders ---------- */
+  function loadSave(buf, label, time) {
+    const u8 = new Uint8Array(buf);
+    const entries = readSaveDirectory(u8);
+    const staff = getSection(u8, entries, 'staff.dat');
+    const players = getSection(u8, entries, 'player.dat');
+    const tables = {
+      first: readNames(getSection(u8, entries, 'first_names.dat')),
+      second: readNames(getSection(u8, entries, 'second_names.dat')),
+      common: readNames(getSection(u8, entries, 'common_names.dat')),
+      nation: readFixedNames(getSection(u8, entries, 'nation.dat'), 290, 4, 51),
+      club: readFixedNames(getSection(u8, entries, 'club.dat'), 581, 4, 51),
+    };
+    const nP = Math.floor(staff.length / 110), nPl = Math.floor(players.length / PLAYER_SIZE);
+    const st = buildState(label, 'save', staff, nP, players, nPl, tables, time);
+    return st;
+  }
+  function loadDb(files, label, time) {
+    // files: {staff, index, first, second, common, nation} each Uint8Array
+    const idx = files.index, d = dv(idx);
+    const ent = [];
+    for (let o = 8; o + 67 <= idx.length; o += 67) {
+      const nm = str(idx, o, o + 51);
+      if (!/\.dat$/i.test(nm)) continue;
+      ent.push({ name: nm, id: d.getInt32(o + 51, true), count: d.getInt32(o + 55, true), offset: d.getInt32(o + 59, true) });
+    }
+    const staffEnts = ent.filter((e) => e.name.toLowerCase() === 'staff.dat');
+    const byId = (id) => staffEnts.find((e) => e.id === id);
+    const pe = byId(6), pl = byId(10);
+    if (!pe || !pl) throw new Error('index.dat does not describe staff.dat the way CM01/02 does');
+    const persons = files.staff.subarray(pe.offset, pe.offset + pe.count * 157);
+    const players = files.staff.subarray(pl.offset, pl.offset + pl.count * PLAYER_SIZE);
+    const tables = {
+      first: readNames(files.first), second: readNames(files.second), common: readNames(files.common),
+      nation: readFixedNames(files.nation, 290, 4, 51), club: null,
+    };
+    return buildState(label, 'db', persons, pe.count, players, pl.count, tables, time);
+  }
+
+  /* ---------- snapshots (portable baseline of a save) ---------- */
+  function toSnapshot(st) {
+    const dict = [], dmap = new Map();
+    const di = (s) => { let v = dmap.get(s); if (v === undefined) { v = dict.length; dmap.set(s, v); dict.push(s); } return v; };
+    const rows = new Array(st.n);
+    for (let i = 0; i < st.n; i++) {
+      const n = nameOf(st, i);
+      const r = [di(n.f), di(n.s), di(n.c), st.dday[i], st.dyear[i], st.nat[i], st.club[i], st.pidx[i] >= 0 ? 1 : 0, st.ca[i], st.pa[i], ''];
+      if (st.pidx[i] >= 0) { let h = ''; for (let k = 0; k < 12; k++) h += (st.pos[i * 12 + k] < 16 ? '0' : '') + st.pos[i * 12 + k].toString(16); r[10] = h; }
+      rows[i] = r;
+    }
+    const usedClubs = {};
+    for (let i = 0; i < st.n; i++) { const c = st.club[i]; if (c >= 0 && !(c in usedClubs)) usedClubs[c] = clubName(st, i); }
+    return { magic: 'cm0102-regenfinder-snapshot', v: 1, label: st.label, time: st.time, dict, nation: st.tables.nation, clubs: usedClubs, rows };
+  }
+  function fromSnapshot(o, label, time) {
+    if (!o || o.magic !== 'cm0102-regenfinder-snapshot') throw new Error('Not a Regen Finder snapshot');
+    const n = o.rows.length;
+    const st = {
+      label: label || o.label, kind: 'snap', time: o.time || time || 0, n,
+      fn: new Int32Array(n), sn: new Int32Array(n), cn: new Int32Array(n),
+      dday: new Uint16Array(n), dyear: new Uint16Array(n), nat: new Int32Array(n), club: new Int32Array(n).fill(-1),
+      pidx: new Int32Array(n).fill(-1), ca: new Int16Array(n), pa: new Int16Array(n), pos: new Uint8Array(n * 12),
+      tables: { first: o.dict, second: o.dict, common: o.dict, nation: o.nation, club: [] },
+    };
+    for (const k in o.clubs) st.tables.club[+k] = o.clubs[k];
+    for (let i = 0; i < n; i++) {
+      const r = o.rows[i];
+      st.fn[i] = r[0]; st.sn[i] = r[1]; st.cn[i] = r[2]; st.dday[i] = r[3]; st.dyear[i] = r[4]; st.nat[i] = r[5]; st.club[i] = r[6];
+      if (r[7]) { st.pidx[i] = i; st.ca[i] = r[8]; st.pa[i] = r[9]; for (let k = 0; k < 12; k++) st.pos[i * 12 + k] = parseInt(r[10].substr(k * 2, 2), 16); }
+    }
+    return st;
+  }
+
+  /* ---------- baseline = original database : order-preserving alignment ---------- */
+  function alignToDb(db, sv, W) {
+    W = W || 300;
+    const dbF = new Array(db.n), dbS = new Array(db.n);
+    const t = db.tables;
+    for (let i = 0; i < db.n; i++) {
+      dbF[i] = db.fn[i] >= 0 && db.fn[i] < t.first.length ? t.first[db.fn[i]] : '';
+      dbS[i] = db.sn[i] >= 0 && db.sn[i] < t.second.length ? t.second[db.sn[i]] : '';
+    }
+    const map = new Int32Array(sv.n).fill(-1);
+    let ptr = 0;
+    const ts = sv.tables;
+    for (let s = 0; s < sv.n; s++) {
+      const f = sv.fn[s] >= 0 && sv.fn[s] < ts.first.length ? ts.first[sv.fn[s]] : '';
+      const l = sv.sn[s] >= 0 && sv.sn[s] < ts.second.length ? ts.second[sv.sn[s]] : '';
+      const end = Math.min(ptr + W, db.n);
+      for (let d = ptr; d < end; d++) {
+        if (dbS[d] === l && dbF[d] === f && db.nat[d] === sv.nat[s]) { map[s] = d; ptr = d + 1; break; }
+      }
+    }
+    return map;
+  }
+
+  /* candidate scoring: original (db person d) for an unidentified save person s */
+  function scoreCandidate(db, d, sv, s) {
+    if (!hasPlayer(db, d)) return -1;
+    if (db.nat[d] !== sv.nat[s]) return -1;
+    let sc = 1;
+    const dpa = db.pa[d], spa = sv.pa[s];
+    if (dpa > 0) { if (dpa === spa) sc += 6; else return -1; }
+    else sc += 0.5; // PA is stored as a random range in the database: cannot be compared
+    sc += posSimilarity(db, d, sv, s) * 3;
+    const dy = db.dyear[d];
+    if (dy > 1900 && sv.dyear[s] - dy < 8) sc -= 5; // a regen is always much younger than the player it replaces
+    return sc > 0 ? sc : -1;
+  }
+  function gapCandidates(db, sv, map) {
+    // returns Map s -> [{d, score}]   (monotone assignment per gap)
+    const res = new Map();
+    const matched = [];
+    for (let s = 0; s < sv.n; s++) if (map[s] >= 0) matched.push(s);
+    const bounds = []; // [sLo, sHi, dLo, dHi]
+    let prevS = -1, prevD = -1;
+    for (const s of matched.concat([sv.n])) {
+      const dHi = s === sv.n ? db.n : map[s];
+      bounds.push([prevS, s, prevD, dHi]);
+      prevS = s; prevD = dHi;
+    }
+    for (const [sLo, sHi, dLo, dHi] of bounds) {
+      const U = []; for (let s = sLo + 1; s < sHi; s++) U.push(s);
+      if (!U.length) continue;
+      const C = []; for (let d = dLo + 1; d < dHi; d++) if (hasPlayer(db, d)) C.push(d);
+      for (const s of U) res.set(s, []);
+      if (!C.length) continue;
+      const lim = C.length > 4000 ? 4000 : C.length; // safety for the final open-ended gap
+      const Cc = C.slice(0, lim);
+      // monotone assignment DP (only for small gaps), plus independent ranking for all
+      const sc = U.map((s) => Cc.map((d) => scoreCandidate(db, d, sv, s)));
+      const small = U.length <= 40 && Cc.length <= 400;
+      let chosen = null;
+      if (small) {
+        const m = U.length, n = Cc.length;
+        const dp = Array.from({ length: m + 1 }, () => new Float64Array(n + 1));
+        const bk = Array.from({ length: m + 1 }, () => new Int8Array(n + 1));
+        for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+          let best = dp[i - 1][j], b = 0;
+          if (dp[i][j - 1] > best) { best = dp[i][j - 1]; b = 1; }
+          const v = sc[i - 1][j - 1];
+          if (v > 0 && dp[i - 1][j - 1] + v > best) { best = dp[i - 1][j - 1] + v; b = 2; }
+          dp[i][j] = best; bk[i][j] = b;
+        }
+        chosen = new Map();
+        let i = m, j = n;
+        while (i > 0 && j > 0) {
+          const b = bk[i][j];
+          if (b === 2) { chosen.set(U[i - 1], Cc[j - 1]); i--; j--; } else if (b === 1) j--; else i--;
+        }
+      }
+      for (let i = 0; i < U.length; i++) {
+        const list = [];
+        for (let j = 0; j < Cc.length; j++) if (sc[i][j] > 0) list.push({ d: Cc[j], score: sc[i][j], inOrder: chosen ? chosen.get(U[i]) === Cc[j] : false });
+        list.sort((a, b) => (b.inOrder - a.inOrder) || (b.score - a.score));
+        res.set(U[i], list.slice(0, 6));
+      }
+    }
+    return res;
+  }
+
+  /* ---------- main analysis ---------- */
+  function who(st, i) {
+    return {
+      id: i, name: display(st, i), full: nameOf(st, i, 'full'), common: nameOf(st, i, 'common'),
+      born: st.dyear[i] > 1900 ? st.dyear[i] : (st.dyear[i] === 1900 ? '?' : st.dyear[i]),
+      nation: natName(st, i), club: clubName(st, i), player: hasPlayer(st, i),
+      ca: hasPlayer(st, i) ? st.ca[i] : null, pa: hasPlayer(st, i) ? st.pa[i] : null, pos: posText(st, i),
+      source: st.label,
+    };
+  }
+  function analyse(cur, opts) {
+    opts = opts || {};
+    const baselines = (opts.baselines || []).slice();
+    const db = baselines.find((b) => b.kind === 'db') || null;
+    const olders = baselines.filter((b) => b.kind !== 'db').sort((a, b) => a.time - b.time);
+    const dbMap = db ? alignToDb(db, cur) : null;
+    const dbCands = db ? gapCandidates(db, cur, dbMap) : null;
+    const out = [];
+    for (let s = 0; s < cur.n; s++) {
+      if (!hasPlayer(cur, s)) continue;
+      // identity history of this person slot, oldest first
+      const refs = [];
+      if (db && dbMap[s] >= 0) refs.push({ st: db, i: dbMap[s] });
+      for (const b of olders) {
+        if (s >= b.n || !hasPlayer(b, s)) continue;
+        if (!refs.length || !sameIdentity(b, s, refs[refs.length - 1].st, refs[refs.length - 1].i)) refs.push({ st: b, i: s });
+      }
+      const last = refs.length ? refs[refs.length - 1] : null;
+      const changed = last && last.st.kind !== 'db' && !sameIdentity(cur, s, last.st, last.i) &&
+        (cur.dyear[s] !== last.st.dyear[last.i] || cur.dday[s] !== last.st.dday[last.i]);
+      const dbUnmatched = db && dbMap[s] < 0;
+      let cands = null;
+      if (dbUnmatched) cands = (dbCands.get(s) || []).map((c) => Object.assign(who(db, c.d), { score: c.score, inOrder: c.inOrder, dbId: c.d }));
+      if (changed) {
+        const lastR = last;
+        const pa = hasPlayer(lastR.st, lastR.i) && lastR.st.pa[lastR.i] === cur.pa[s];
+        const nat = lastR.st.nat[lastR.i] === cur.nat[s];
+        out.push({
+          regen: who(cur, s), chain: refs.map((r) => who(r.st, r.i)), original: who(refs[0].st, refs[0].i),
+          evidence: 'The same person slot (ID ' + s + ') held a different player in "' + lastR.st.label + '"; the game regenerates a retired player in the same slot.',
+          confidence: pa && nat ? 'certain' : (nat ? 'high' : 'medium'), candidates: null, mode: 'slot',
+        });
+      } else if (dbUnmatched) {
+        if (cands && cands.length) {
+          const best = cands[0];
+          const palike = best.pa > 0 && best.pa === cur.pa[s];
+          const ps = posSimilarity(db, best.dbId, cur, s);
+          let conf = 'low';
+          if (palike) {
+            const unique = cands.length === 1 || cands[1].score <= best.score - 2 || best.inOrder;
+            conf = unique && ps >= 0.5 ? 'high' : 'medium';
+          }
+          out.push({ regen: who(cur, s), chain: [], original: best, evidence: 'Not in the original database. These are database players that sit between this slot\'s neighbours (the game keeps ID order) with the same nation and hidden PA.', confidence: conf, candidates: cands, mode: 'database' });
+        } else if (!refs.length) {
+          out.push({ regen: who(cur, s), chain: [], original: null, evidence: 'Not in the original database and no matching candidate (a created player or youngster).', confidence: 'none', candidates: [], mode: 'database' });
+        }
+      }
+    }
+    return { count: cur.n, dbMapped: dbMap ? dbMap.reduce((a, v) => a + (v >= 0 ? 1 : 0), 0) : 0, results: out, hadDb: !!db, hadSaves: olders.length, dbMap };
+  }
+
+  return { rleDecode, readSaveDirectory, getSection, readNames, loadSave, loadDb, toSnapshot, fromSnapshot, alignToDb, gapCandidates, analyse, display, nameOf, who, hasPlayer, posText, natName, clubName, sameIdentity, scoreCandidate, POS_LABELS, SIDE_LABELS };
+})();
+if (typeof module !== 'undefined') module.exports = RF;
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const state = { save: null, saveFile: null, dbFiles: {}, old: [], cur: null, result: null, dbState: null, filters: { certain: true, high: true, medium: true, low: true, none: false }, bands: { ca0: true, ca1: true, ca2: true, ca3: true, pa0: true, pa1: true, pa2: true, pa3: true } };
+  state.target = 'regen';
+  const band = (v) => (v <= 50 ? 0 : v <= 100 ? 1 : v <= 150 ? 2 : 3);
+
+  function status(msg, err) { const s = $('status'); s.textContent = msg || ''; s.className = err ? 'err' : ''; }
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const need = ['staff.dat', 'index.dat', 'first_names.dat', 'second_names.dat', 'common_names.dat', 'nation.dat'];
+
+  function refresh() {
+    $('btnGo').disabled = !state.saveFile;
+    $('fileSave').textContent = state.saveFile ? state.saveFile.name : 'Nothing chosen';
+    $('fileSave').className = 'file' + (state.saveFile ? ' ok' : '');
+    const have = need.filter((n) => state.dbFiles[n]);
+    $('fileDb').textContent = have.length ? (have.length === need.length ? 'Data files found (' + need.length + '/' + need.length + ')' : 'Found ' + have.length + ' of ' + need.length + ': missing ' + need.filter((n) => !state.dbFiles[n]).join(', ')) : 'Nothing chosen';
+    $('fileDb').className = 'file' + (have.length === need.length ? ' ok' : '');
+    $('fileOld').textContent = state.old.length ? state.old.map((f) => f.name).join(', ') : 'Nothing chosen';
+    $('fileOld').className = 'file' + (state.old.length ? ' ok' : '');
+  }
+  function setSave(f) { if (f) { state.saveFile = f; state.cur = null; $('btnSnap').disabled = true; refresh(); } }
+  function setDb(list) {
+    for (const f of list) { const n = f.name.toLowerCase(); if (need.includes(n) && (!state.dbFiles[n] || (f.webkitRelativePath || '').split('/').length <= 2)) state.dbFiles[n] = f; }
+    refresh();
+  }
+  $('btnSave').onclick = () => $('inSave').click();
+  $('inSave').onchange = (e) => setSave(e.target.files[0]);
+  $('btnDbDir').onclick = () => $('inDbDir').click();
+  $('btnDbFiles').onclick = () => $('inDbFiles').click();
+  $('inDbDir').onchange = (e) => setDb(Array.from(e.target.files));
+  $('inDbFiles').onchange = (e) => setDb(Array.from(e.target.files));
+  $('btnOld').onclick = () => $('inOld').click();
+  $('inOld').onchange = (e) => { state.old = Array.from(e.target.files); refresh(); };
+  // drag & drop
+  function dnd(id, fn) {
+    const el = $(id);
+    ['dragenter', 'dragover'].forEach((ev) => el.addEventListener(ev, (e) => { e.preventDefault(); el.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((ev) => el.addEventListener(ev, (e) => { e.preventDefault(); el.classList.remove('over'); }));
+    el.addEventListener('drop', (e) => fn(Array.from(e.dataTransfer.files)));
+  }
+  dnd('dropSave', (l) => setSave(l.find((f) => /\.sav$/i.test(f.name)) || l[0]));
+  dnd('dropDb', setDb);
+  dnd('dropOld', (l) => { state.old = state.old.concat(l); refresh(); });
+
+  async function gunzipIfNeeded(buf) {
+    const u = new Uint8Array(buf);
+    if (u[0] === 0x1f && u[1] === 0x8b) {
+      if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot open compressed snapshots. Use a current Chrome, Edge or Firefox.');
+      const ds = new DecompressionStream('gzip');
+      const out = await new Response(new Blob([buf]).stream().pipeThrough(ds)).arrayBuffer();
+      return out;
+    }
+    return buf;
+  }
+  async function loadAnyOld(f) {
+    const buf = await f.arrayBuffer();
+    const u = new Uint8Array(buf);
+    // snapshot (json or gzip json) or a save
+    if ((u[0] === 0x1f && u[1] === 0x8b) || u[0] === 0x7b) {
+      const raw = await gunzipIfNeeded(buf);
+      const o = JSON.parse(new TextDecoder().decode(raw));
+      return RF.fromSnapshot(o, f.name.replace(/\.regensnap.*$/i, ''), f.lastModified);
+    }
+    return RF.loadSave(buf, f.name, f.lastModified);
+  }
+
+  async function go() {
+    $('btnGo').disabled = true; $('out').hidden = true;
+    try {
+      status('Reading the current save…'); await tick();
+      const cur = RF.loadSave(await state.saveFile.arrayBuffer(), state.saveFile.name, state.saveFile.lastModified);
+      state.cur = cur; $('btnSnap').disabled = false;
+      const baselines = [];
+      const have = need.every((n) => state.dbFiles[n]);
+      if (have) {
+        status('Reading the original database…'); await tick();
+        const rd = async (n) => new Uint8Array(await state.dbFiles[n].arrayBuffer());
+        const files = { staff: await rd('staff.dat'), index: await rd('index.dat'), first: await rd('first_names.dat'), second: await rd('second_names.dat'), common: await rd('common_names.dat'), nation: await rd('nation.dat') };
+        baselines.push(RF.loadDb(files, 'original database', 0));
+      } else if (Object.keys(state.dbFiles).length) {
+        throw new Error('The database is incomplete. Missing: ' + need.filter((n) => !state.dbFiles[n]).join(', '));
+      }
+      for (const f of state.old) {
+        status('Reading ' + f.name + '…'); await tick();
+        baselines.push(await loadAnyOld(f));
+      }
+      if (!baselines.length) throw new Error('Add the original database (step 2) and/or an earlier save (step 3) to compare against.');
+      status('Comparing…'); await tick();
+      const res = RF.analyse(cur, { baselines });
+      state.result = res;
+      status('');
+      render();
+    } catch (e) {
+      console.error(e);
+      status(e && e.message ? e.message : String(e), true);
+    } finally { $('btnGo').disabled = !state.saveFile; }
+  }
+  $('btnGo').onclick = go;
+
+  $('btnSnap').onclick = async () => {
+    if (!state.cur) return;
+    const snap = RF.toSnapshot(state.cur);
+    const json = JSON.stringify(snap);
+    let blob, name = state.saveFile.name.replace(/\.sav$/i, '') + '.regensnap.json';
+    if (typeof CompressionStream !== 'undefined') {
+      blob = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob(); name += '.gz';
+    } else blob = new Blob([json], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+
+  /* results */
+  function personHtml(p, extra) {
+    if (!p) return '<span class="meta">—</span>';
+    const bits = [];
+    if (p.born && p.born !== '?') bits.push('b. ' + p.born);
+    if (p.nation) bits.push(esc(p.nation));
+    if (p.pos) bits.push(esc(p.pos));
+    if (p.ca != null) bits.push('CA ' + (p.ca > 0 ? p.ca : 'n/a') + ' / PA ' + (p.pa > 0 ? p.pa : 'random'));
+    if (p.club) bits.push(esc(p.club));
+    return '<div class="nm">' + esc(p.name) + '</div><div class="meta">' + bits.join(' · ') + (extra ? ' · ' + extra : '') + '</div>';
+  }
+  function filtered() {
+    if (!state.result) return [];
+    const q = $('q').value.trim().toLowerCase();
+    return state.result.results.filter((r) => {
+      if (!state.filters[r.confidence]) return false;
+      const sub = state.target === 'original' ? r.original : r.regen;
+      if (sub && sub.ca != null) {
+        if (sub.ca > 0 && !state.bands['ca' + band(sub.ca)]) return false;
+        if (sub.pa > 0 && !state.bands['pa' + band(sub.pa)]) return false;
+      } else if (state.target === 'original' && Object.values(state.bands).some((v) => !v)) return false;
+      if (!q) return true;
+      const hay = [r.regen.name, r.original && r.original.name].concat((r.chain || []).map((c) => c.name)).concat((r.candidates || []).map((c) => c.name)).join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+  }
+  function render() {
+    const res = state.result;
+    $('out').hidden = false;
+    const by = {}; for (const r of res.results) by[r.confidence] = (by[r.confidence] || 0) + 1;
+    const stat = (n, l) => '<div class="stat"><b>' + n + '</b><span>' + l + '</span></div>';
+    $('summary').innerHTML = stat(res.count.toLocaleString(), 'people in the save') +
+      (res.hadDb ? stat(res.dbMapped.toLocaleString(), 'matched to the database') : '') +
+      stat((by.certain || 0), 'certain regens') + stat((by.high || 0) + (by.medium || 0) + (by.low || 0), 'regens with candidates') + stat(by.none || 0, 'unexplained (created players)');
+    const warn = res.hadDb && res.dbMapped < res.count * 0.4;
+    let w = $('warn'); if (!w) { w = document.createElement('div'); w.id = 'warn'; w.className = 'note'; w.style.marginBottom = '14px'; $('summary').after(w); }
+    w.hidden = !warn;
+    w.textContent = warn ? 'Only ' + res.dbMapped.toLocaleString() + ' of ' + res.count.toLocaleString() + ' people matched this Data folder, so it is probably not the database this save was started from. The database candidates below are unreliable. Choose the Data folder (or custom database) your game really uses, or use an earlier save of the same game instead.' : '';
+    draw();
+  }
+  function draw() {
+    const rows = filtered();
+    const host = $('tableHost');
+    if (!rows.length) { host.innerHTML = '<div class="empty">No matches with the current filters. ' + (state.result && state.result.results.length ? 'Try a different search or switch on more confidence levels.' : 'No regens were detected in this save.') + '</div>'; return; }
+    const cap = 400, show = rows.slice(0, cap);
+    let h = '<table><thead><tr><th style="width:42%">Regen (in your save)</th><th style="width:3%"></th><th>Original player</th></tr></thead><tbody>';
+    for (const r of show) {
+      const o = r.original;
+      let orig = personHtml(o, o && o.score != null ? '' : '');
+      const chain = r.chain && r.chain.length > 1 ? '<div class="chain">Earlier identities of this slot: ' + r.chain.map((c) => esc(c.name)).join(' &rarr; ') + '</div>' : '';
+      let more = '';
+      if (r.candidates && r.candidates.length > 1) {
+        more = '<details><summary>' + (r.candidates.length - 1) + ' other candidate' + (r.candidates.length > 2 ? 's' : '') + '</summary>' +
+          r.candidates.slice(1).map((c) => '<div class="cand">' + esc(c.name) + ' <span class="meta">b. ' + esc(c.born) + ' · ' + esc(c.nation) + ' · PA ' + c.pa + ' · ' + esc(c.pos) + '</span></div>').join('') + '</details>';
+      }
+      h += '<tr class="item"><td>' + personHtml(r.regen, 'ID ' + r.regen.id) + '</td><td class="arrow">&larr;</td><td>' +
+        (o ? orig : '<span class="meta">No original found</span>') + '<div style="margin-top:4px"><span class="conf ' + r.confidence + '">' + r.confidence + '</span></div>' + chain + more + '</td></tr>' +
+        '<tr class="item"><td colspan="3" class="meta" style="padding-top:0;border-bottom-color:var(--line)">' + esc(r.evidence) + '</td></tr>';
+    }
+    h += '</tbody></table>';
+    if (rows.length > cap) h += '<div class="empty">Showing the first ' + cap + ' of ' + rows.length + '. Use the search box to narrow it down.</div>';
+    host.innerHTML = h;
+  }
+  $('q').addEventListener('input', draw);
+  document.querySelectorAll('.chip[data-t]').forEach((c) => {
+    const pick = () => { state.target = c.dataset.t; document.querySelectorAll('.chip[data-t]').forEach((x) => x.setAttribute('aria-pressed', x === c)); draw(); };
+    c.onclick = pick; c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+  });
+  document.querySelectorAll('.chip[data-b]').forEach((c) => {
+    const tog = () => { const f = c.dataset.b; state.bands[f] = !state.bands[f]; c.setAttribute('aria-pressed', state.bands[f]); draw(); };
+    c.onclick = tog; c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } };
+  });
+  document.querySelectorAll('.chip[data-f]').forEach((c) => {
+    const tog = () => { const f = c.dataset.f; state.filters[f] = !state.filters[f]; c.setAttribute('aria-pressed', state.filters[f]); draw(); };
+    c.onclick = tog; c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } };
+  });
+  $('btnCsv').onclick = () => {
+    const rows = filtered();
+    const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const lines = [['Regen', 'Regen ID', 'Regen born', 'Nation', 'Position', 'CA', 'PA', 'Club', 'Original', 'Original born', 'Original PA', 'Confidence', 'Method', 'Other candidates'].map(q).join(',')];
+    for (const r of rows) {
+      const o = r.original || {};
+      lines.push([r.regen.name, r.regen.id, r.regen.born, r.regen.nation, r.regen.pos, r.regen.ca, r.regen.pa, r.regen.club, o.name, o.born, o.pa, r.confidence, r.mode, (r.candidates || []).slice(1).map((c) => c.name).join('; ')].map(q).join(','));
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' })); a.download = 'regens.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  refresh();
+})();
+</script>
+</body>
+</html>
