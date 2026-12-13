@@ -124,6 +124,8 @@
         <span class="meta">Apply to</span>
         <span class="chip" role="button" tabindex="0" aria-pressed="true" data-t="regen">Regen</span>
         <span class="chip" role="button" tabindex="0" aria-pressed="false" data-t="original">Original</span>
+        <span class="meta" style="margin-left:14px">Nation</span>
+        <span class="chip" role="button" tabindex="0" aria-pressed="true" id="chipNat" title="Hide matches where the regen and the original player have different nationalities">Same nation only</span>
         <span class="meta" style="margin-left:14px">CA</span>
         <span class="chip" role="button" tabindex="0" aria-pressed="true" data-b="ca0">0&ndash;50</span>
         <span class="chip" role="button" tabindex="0" aria-pressed="true" data-b="ca1">51&ndash;100</span>
@@ -533,6 +535,9 @@ if (typeof module !== 'undefined') module.exports = RF;
   const $ = (id) => document.getElementById(id);
   const state = { save: null, saveFile: null, dbFiles: {}, old: [], cur: null, result: null, dbState: null, filters: { certain: true, high: true, medium: true, low: true, none: false }, bands: { ca0: true, ca1: true, ca2: true, ca3: true, pa0: true, pa1: true, pa2: true, pa3: true } };
   state.target = 'regen';
+  state.sameNation = true;
+  const natKnown = (n) => !!n && n !== '-' && n.charAt(0) !== '#';
+  const natDiffers = (r) => !!(r.original && natKnown(r.regen.nation) && natKnown(r.original.nation) && r.regen.nation !== r.original.nation);
   const band = (v) => (v <= 50 ? 0 : v <= 100 ? 1 : v <= 150 ? 2 : 3);
 
   function status(msg, err) { const s = $('status'); s.textContent = msg || ''; s.className = err ? 'err' : ''; }
@@ -657,6 +662,7 @@ if (typeof module !== 'undefined') module.exports = RF;
     const q = $('q').value.trim().toLowerCase();
     return state.result.results.filter((r) => {
       if (!state.filters[r.confidence]) return false;
+      if (state.sameNation && natDiffers(r)) return false;
       const sub = state.target === 'original' ? r.original : r.regen;
       if (sub && sub.ca != null) {
         if (sub.ca > 0 && !state.bands['ca' + band(sub.ca)]) return false;
@@ -684,7 +690,8 @@ if (typeof module !== 'undefined') module.exports = RF;
   function draw() {
     const rows = filtered();
     const host = $('tableHost');
-    if (!rows.length) { host.innerHTML = '<div class="empty">No matches with the current filters. ' + (state.result && state.result.results.length ? 'Try a different search or switch on more confidence levels.' : 'No regens were detected in this save.') + '</div>'; return; }
+    if (!rows.length) { host.innerHTML = '<div class="empty">No matches with the current filters. ' + (state.result && state.result.results.length ? 'Try a different search, switch on more confidence levels' + (state.sameNation ? ', or switch off &ldquo;Same nation only&rdquo;.' : '.') : 'No regens were detected in this save.') + '</div>'; return; }
+    const hiddenNat = state.sameNation && state.result ? state.result.results.filter((r) => state.filters[r.confidence] && natDiffers(r)).length : 0;
     const cap = 400, show = rows.slice(0, cap);
     let h = '<table><thead><tr><th style="width:42%">Regen (in your save)</th><th style="width:3%"></th><th>Original player</th></tr></thead><tbody>';
     for (const r of show) {
@@ -702,9 +709,13 @@ if (typeof module !== 'undefined') module.exports = RF;
     }
     h += '</tbody></table>';
     if (rows.length > cap) h += '<div class="empty">Showing the first ' + cap + ' of ' + rows.length + '. Use the search box to narrow it down.</div>';
+    if (hiddenNat) h += '<div class="empty">' + hiddenNat + ' match' + (hiddenNat > 1 ? 'es' : '') + ' with a different nationality hidden. Switch off &ldquo;Same nation only&rdquo; to see ' + (hiddenNat > 1 ? 'them' : 'it') + '.</div>';
     host.innerHTML = h;
   }
   $('q').addEventListener('input', draw);
+  { const c = $('chipNat');
+    const tog = () => { state.sameNation = !state.sameNation; c.setAttribute('aria-pressed', state.sameNation); draw(); };
+    c.onclick = tog; c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } }; }
   document.querySelectorAll('.chip[data-t]').forEach((c) => {
     const pick = () => { state.target = c.dataset.t; document.querySelectorAll('.chip[data-t]').forEach((x) => x.setAttribute('aria-pressed', x === c)); draw(); };
     c.onclick = pick; c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
